@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clipboard Reader</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: transparent;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .sidebar {
+            width: 50px;
+            height: 200px;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 25px 0 0 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-right: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-evenly;
+            padding: 10px 0;
+            box-shadow: -5px 0 20px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .sidebar:hover {
+            background: rgba(40, 40, 40, 0.98);
+            transform: translateX(-2px);
+            box-shadow: -8px 0 25px rgba(0, 0, 0, 0.4);
+        }
+
+        .speaker-button {
+            width: 35px;
+            height: 35px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .speaker-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, transparent, rgba(255, 255, 255, 0.2));
+            border-radius: 50%;
+            transition: opacity 0.3s ease;
+            opacity: 0;
+        }
+
+        .speaker-button:hover {
+            transform: scale(1.1);
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+        }
+
+        .speaker-button:hover::before {
+            opacity: 1;
+        }
+
+        .speaker-button:active {
+            transform: scale(0.95);
+        }
+
+        .speaker-button svg {
+            width: 20px;
+            height: 20px;
+            color: white;
+            z-index: 1;
+        }
+
+        .speaker-button.speaking {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .status-indicator {
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            background: #4ade80;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+            animation: breathe 2s infinite;
+        }
+
+        @keyframes breathe {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-dot.error {
+            background: #ef4444;
+            animation: blink 1s infinite;
+        }
+
+        .status-dot.speaking {
+            background: #fbbf24;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .settings-button,
+        .close-button {
+            width: 30px;
+            height: 30px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .settings-button:hover,
+        .close-button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.1);
+        }
+
+        .settings-button svg,
+        .close-button svg {
+            width: 16px;
+            height: 16px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .close-button:hover {
+            background: rgba(239, 68, 68, 0.3);
+        }
+
+        .close-button:hover svg {
+            color: #ef4444;
+        }
+
+        .notification {
+            position: fixed;
+            top: 10px;
+            right: 70px;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(10px);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            font-size: 12px;
+            font-weight: 500;
+            transform: translateX(200px);
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+            white-space: nowrap;
+            max-width: 200px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .notification.success {
+            border-color: rgba(74, 222, 128, 0.3);
+            background: rgba(34, 197, 94, 0.1);
+        }
+
+        .notification.error {
+            border-color: rgba(239, 68, 68, 0.3);
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        /* Drag region */
+        .sidebar {
+            -webkit-app-region: drag;
+        }
+
+        .speaker-button,
+        .settings-button,
+        .close-button {
+            -webkit-app-region: no-drag;
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <!-- Main Speaker Button -->
+        <div class="speaker-button" id="speakerBtn" title="Click to speak copied text">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+            </svg>
+        </div>
+
+        <!-- Status Indicator -->
+        <div class="status-indicator" id="statusIndicator">
+            <div class="status-dot" id="statusDot"></div>
+        </div>
+
+        <!-- Settings Button -->
+        <div class="settings-button" id="settingsBtn" title="Settings">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11.03L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.22,8.95 2.27,9.22 2.46,9.37L4.57,11.03C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.22,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.68 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z"/>
+            </svg>
+        </div>
+
+        <!-- Close Button -->
+        <div class="close-button" id="closeBtn" title="Hide">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/>
+            </svg>
+        </div>
+    </div>
+
+    <!-- Floating notification -->
+    <div class="notification" id="notification">
+        <span id="notificationText">Ready</span>
+    </div>
+
+    <script>
+        const { clipboard } = require('electron');
+        
+        class SidebarApp {
+            constructor() {
+                this.isSpeaking = false;
+                this.currentSpeech = null;
+                this.lastClipboard = '';
+                this.initializeElements();
+                this.setupEventListeners();
+                this.startClipboardMonitoring();
+                this.showNotification('Clipboard Reader Ready!', 'success');
+            }
+
+            initializeElements() {
+                this.speakerBtn = document.getElementById('speakerBtn');
+                this.statusDot = document.getElementById('statusDot');
+                this.settingsBtn = document.getElementById('settingsBtn');
+                this.closeBtn = document.getElementById('closeBtn');
+                this.notification = document.getElementById('notification');
+                this.notificationText = document.getElementById('notificationText');
+            }
+
+            setupEventListeners() {
+                this.speakerBtn.addEventListener('click', () => {
+                    this.speakClipboard();
+                });
+
+                this.settingsBtn.addEventListener('click', () => {
+                    this.showNotification('Settings coming soon!', 'success');
+                });
+
+                this.closeBtn.addEventListener('click', () => {
+                    window.close();
+                });
+
+                // Keyboard shortcuts
+                document.addEventListener('keydown', (e) => {
+                    if (e.ctrlKey && e.key === 's') {
+                        e.preventDefault();
+                        this.speakClipboard();
+                    }
+                    if (e.key === 'Escape') {
+                        window.close();
+                    }
+                });
+            }
+
+            startClipboardMonitoring() {
+                setInterval(() => {
+                    try {
+                        const currentClipboard = clipboard.readText();
+                        if (currentClipboard && currentClipboard !== this.lastClipboard) {
+                            this.lastClipboard = currentClipboard;
+                            this.onClipboardChange(currentClipboard);
+                        }
+                    } catch (error) {
+                        console.error('Clipboard monitoring error:', error);
+                    }
+                }, 500);
+            }
+
+            onClipboardChange(text) {
+                // Flash status indicator
+                this.statusDot.style.background = '#3b82f6';
+                setTimeout(() => {
+                    this.statusDot.style.background = '#4ade80';
+                }, 300);
+
+                const preview = text.length > 30 ? text.substring(0, 30) + '...' : text;
+                this.showNotification(`New: ${preview}`, 'success');
+            }
+
+            async speakClipboard() {
+                try {
+                    const text = clipboard.readText();
+                    
+                    if (!text || text.trim() === '') {
+                        this.showNotification('Clipboard is empty', 'error');
+                        return;
+                    }
+
+                    if (this.isSpeaking) {
+                        this.stopSpeech();
+                        return;
+                    }
+
+                    this.startSpeaking(text);
+
+                } catch (error) {
+                    console.error('Speak error:', error);
+                    this.showNotification('Error accessing clipboard', 'error');
+                }
+            }
+
+            startSpeaking(text) {
+                try {
+                    // Stop any current speech
+                    if (this.currentSpeech) {
+                        speechSynthesis.cancel();
+                    }
+
+                    // Clean text for better TTS
+                    const cleanText = this.preprocessText(text);
+                    
+                    this.isSpeaking = true;
+                    this.speakerBtn.classList.add('speaking');
+                    this.statusDot.classList.add('speaking');
+                    
+                    this.showNotification(`Speaking: ${cleanText.substring(0, 20)}...`, 'success');
+
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
+                    utterance.rate = 1.0;
+                    utterance.volume = 1.0;
+                    utterance.pitch = 1.0;
+
+                    utterance.onend = () => {
+                        this.stopSpeaking();
+                    };
+
+                    utterance.onerror = (event) => {
+                        console.error('Speech error:', event.error);
+                        this.showNotification('Speech failed', 'error');
+                        this.stopSpeaking();
+                    };
+
+                    this.currentSpeech = utterance;
+                    speechSynthesis.speak(utterance);
+
+                } catch (error) {
+                    console.error('TTS Error:', error);
+                    this.showNotification('Speech failed', 'error');
+                    this.stopSpeaking();
+                }
+            }
+
+            stopSpeech() {
+                if (speechSynthesis.speaking) {
+                    speechSynthesis.cancel();
+                }
+                this.stopSpeaking();
+            }
+
+            stopSpeaking() {
+                this.isSpeaking = false;
+                this.speakerBtn.classList.remove('speaking');
+                this.statusDot.classList.remove('speaking');
+                this.currentSpeech = null;
+                this.showNotification('Ready', 'success');
+            }
+
+            preprocessText(text) {
+                return text
+                    .replace(/https?:\/\/[^\s]+/g, 'link') // Replace URLs
+                    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, 'email') // Replace emails
+                    .replace(/[#*_`]/g, '') // Remove markdown characters
+                    .replace(/\s+/g, ' ') // Normalize whitespace
+                    .trim();
+            }
+
+            showNotification(message, type = 'success') {
+                this.notificationText.textContent = message;
+                this.notification.className = `notification ${type}`;
+                this.notification.classList.add('show');
+
+                setTimeout(() => {
+                    this.notification.classList.remove('show');
+                }, 3000);
+            }
+        }
+
+        // Initialize the sidebar app
+        document.addEventListener('DOMContentLoaded', () => {
+            new SidebarApp();
+        });
+
+        console.log('Sidebar clipboard reader loaded');
+    </script>
+</body>
+</html>

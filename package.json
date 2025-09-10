@@ -1,0 +1,45 @@
+{
+  "name": "clipboard-reader",
+  "version": "1.0.0",
+  "description": "Minimal floating clipboard text-to-speech reader",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "build": "electron-builder",
+    "pack": "electron-builder --dir"
+  },
+  "keywords": [
+    "clipboard",
+    "tts",
+    "speech",
+    "electron"
+  ],
+  "author": "ShashwatGold1",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^26.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "dependencies": {
+    "clipboard": "^2.0.11"
+  },
+  "build": {
+    "appId": "com.shashwat.clipboardreader",
+    "productName": "Clipboard Reader",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "renderer.js",
+      "index.html",
+      "style.css",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    }
+  }
+}

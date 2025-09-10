@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clipboard Reader</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: transparent;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .sidebar {
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 56px;
+            height: 140px;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(20px);
+            border-radius: 16px 0 0 16px;
+            border: 1px solid rgba(0, 0, 0, 0.04);
+            border-right: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 0;
+            box-shadow: -6px 0 20px rgba(0, 0, 0, 0.06), -1px 0 4px rgba(0, 0, 0, 0.02);
+        }
+
+        .speaker-button {
+            width: 36px;
+            height: 36px;
+            background: #4299e1;
+            border: none;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 8px rgba(66, 153, 225, 0.2);
+            margin: 0;
+        }
+
+        .speaker-button:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 3px 12px rgba(66, 153, 225, 0.3);
+            background: #3182ce;
+        }
+
+        .speaker-button.speaking {
+            background: #38a169;
+            border-color: rgba(56, 161, 105, 0.3);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background: #48bb78;
+            border-radius: 50%;
+            border: 1px solid rgba(72, 187, 120, 0.2);
+            box-shadow: 0 0 4px rgba(72, 187, 120, 0.3);
+            margin: 0;
+        }
+
+        .settings-button {
+            width: 28px;
+            height: 28px;
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            cursor: pointer;
+            color: #718096;
+            font-size: 12px;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+
+        .settings-button:hover {
+            background: #edf2f7;
+            border-color: #cbd5e0;
+            color: #4a5568;
+            transform: scale(1.05);
+        }
+
+        .close-button {
+            width: 28px;
+            height: 28px;
+            background: #fed7d7;
+            border: 1px solid #fbb6ce;
+            border-radius: 8px;
+            cursor: pointer;
+            color: #e53e3e;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+
+        .close-button:hover {
+            background: #feb2b2;
+            border-color: #f687b3;
+            transform: scale(1.05);
+        }
+
+        .notification {
+            position: fixed;
+            top: 12px;
+            right: 64px;
+            background: rgba(255, 255, 255, 0.98);
+            color: #2d3748;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            transform: translateX(150px);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+        }
+
+        .notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .settings-panel {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            width: 240px;
+            max-height: 124px;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(20px);
+            border-radius: 12px;
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            padding: 16px;
+            color: #2d3748;
+            transform: translateX(-256px);
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            pointer-events: none;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.04);
+            z-index: 1000;
+            overflow-y: auto;
+        }
+
+        .settings-panel.show {
+            transform: translateX(0);
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .settings-title {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            color: #1a202c;
+            text-align: center;
+            letter-spacing: -0.025em;
+        }
+
+        .setting-item {
+            margin-bottom: 10px;
+        }
+
+        .setting-label {
+            font-size: 11px;
+            color: #4a5568;
+            margin-bottom: 4px;
+            display: block;
+            font-weight: 600;
+            letter-spacing: 0.025em;
+        }
+
+        .setting-control {
+            width: 100%;
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 6px 8px;
+            color: #2d3748;
+            font-size: 11px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+
+        .setting-control:focus {
+            outline: none;
+            border-color: #4299e1;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.1);
+        }
+
+        .setting-slider {
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: #e2e8f0;
+            outline: none;
+            -webkit-appearance: none;
+            margin: 4px 0;
+        }
+
+        .setting-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #4299e1;
+            cursor: pointer;
+            box-shadow: 0 1px 4px rgba(66, 153, 225, 0.2);
+            transition: all 0.2s ease;
+        }
+
+        .setting-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+            box-shadow: 0 2px 8px rgba(66, 153, 225, 0.3);
+        }
+
+        .slider-value {
+            font-size: 10px;
+            color: #718096;
+            text-align: center;
+            margin-top: 2px;
+            font-weight: 500;
+        }
+
+        .close-settings {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 20px;
+            height: 20px;
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            color: #718096;
+            cursor: pointer;
+            font-size: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            font-weight: 600;
+        }
+
+        .close-settings:hover {
+            background: #fed7d7;
+            border-color: #fc8181;
+            color: #e53e3e;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <button class="speaker-button" id="speakBtn">🔊</button>
+        <div class="status-dot" id="statusDot"></div>
+        <button class="settings-button" id="testBtn">⚙️</button>
+        <button class="close-button" id="closeBtn">✕</button>
+    </div>
+
+    <div class="notification" id="notification">
+        <span id="notificationText">Ready</span>
+    </div>
+
+    <div class="settings-panel" id="settingsPanel">
+        <button class="close-settings" id="closeSettings">✕</button>
+        <div class="settings-title">Settings</div>
+        
+        <div class="setting-item">
+            <label class="setting-label">Voice</label>
+            <select class="setting-control" id="voiceSelect">
+                <option value="">Default</option>
+            </select>
+        </div>
+
+        <div class="setting-item">
+            <label class="setting-label">Speed</label>
+            <input type="range" class="setting-slider" id="speedSlider" 
+                   min="0.5" max="2" step="0.1" value="1">
+            <div class="slider-value" id="speedValue">1.0x</div>
+        </div>
+
+        <div class="setting-item">
+            <label class="setting-label">Pitch</label>
+            <input type="range" class="setting-slider" id="pitchSlider" 
+                   min="0.5" max="2" step="0.1" value="1">
+            <div class="slider-value" id="pitchValue">1.0</div>
+        </div>
+
+        <div class="setting-item">
+            <label class="setting-label">Volume</label>
+            <input type="range" class="setting-slider" id="volumeSlider" 
+                   min="0" max="1" step="0.1" value="1">
+            <div class="slider-value" id="volumeValue">100%</div>
+        </div>
+    </div>
+
+    <script>
+        // Simple Web Speech API test
+        let lastClipboard = '';
+        let isSpeaking = false;
+        let availableVoices = [];
+        let settings = {
+            voice: null,
+            rate: 1.0,
+            pitch: 1.0,
+            volume: 1.0
+        };
+
+        // Electron clipboard access
+        let clipboard;
+        try {
+            clipboard = require('electron').clipboard;
+        } catch (error) {
+            console.error('Failed to load electron clipboard:', error);
+        }
+
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            const notificationText = document.getElementById('notificationText');
+            
+            notificationText.textContent = message;
+            notification.classList.add('show');
+            
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+
+        function loadVoices() {
+            availableVoices = speechSynthesis.getVoices();
+            const voiceSelect = document.getElementById('voiceSelect');
+            voiceSelect.innerHTML = '<option value="">Default</option>';
+            
+            availableVoices.forEach((voice, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = `${voice.name} (${voice.lang})`;
+                voiceSelect.appendChild(option);
+            });
+        }
+
+        function initializeSettings() {
+            // Load voices
+            if (speechSynthesis.getVoices().length === 0) {
+                speechSynthesis.addEventListener('voiceschanged', loadVoices);
+            } else {
+                loadVoices();
+            }
+
+            // Initialize sliders
+            const speedSlider = document.getElementById('speedSlider');
+            const pitchSlider = document.getElementById('pitchSlider');
+            const volumeSlider = document.getElementById('volumeSlider');
+            const voiceSelect = document.getElementById('voiceSelect');
+
+            // Update slider displays
+            speedSlider.addEventListener('input', (e) => {
+                settings.rate = parseFloat(e.target.value);
+                document.getElementById('speedValue').textContent = settings.rate.toFixed(1) + 'x';
+            });
+
+            pitchSlider.addEventListener('input', (e) => {
+                settings.pitch = parseFloat(e.target.value);
+                document.getElementById('pitchValue').textContent = settings.pitch.toFixed(1);
+            });
+
+            volumeSlider.addEventListener('input', (e) => {
+                settings.volume = parseFloat(e.target.value);
+                document.getElementById('volumeValue').textContent = Math.round(settings.volume * 100) + '%';
+            });
+
+            voiceSelect.addEventListener('change', (e) => {
+                const index = parseInt(e.target.value);
+                settings.voice = isNaN(index) ? null : availableVoices[index];
+            });
+        }
+
+        function toggleSettings() {
+            const settingsPanel = document.getElementById('settingsPanel');
+            settingsPanel.classList.toggle('show');
+        }
+
+        function startClipboardMonitoring() {
+            setInterval(() => {
+                try {
+                    const currentClipboard = clipboard.readText();
+                    if (currentClipboard && currentClipboard !== lastClipboard) {
+                        lastClipboard = currentClipboard;
+                        
+                        // Flash status dot
+                        const statusDot = document.getElementById('statusDot');
+                        statusDot.style.background = '#3b82f6';
+                        setTimeout(() => {
+                            statusDot.style.background = '#4ade80';
+                        }, 300);
+
+                        const preview = currentClipboard.length > 30 ? 
+                            currentClipboard.substring(0, 30) + '...' : currentClipboard;
+                        showNotification(`New: ${preview}`);
+                    }
+                } catch (error) {
+                    console.error('Clipboard monitoring error:', error);
+                }
+            }, 500);
+        }
+
+        document.getElementById('testBtn').addEventListener('click', () => {
+            toggleSettings();
+        });
+
+        document.getElementById('speakBtn').addEventListener('click', async () => {
+            try {
+                if (isSpeaking) {
+                    speechSynthesis.cancel();
+                    isSpeaking = false;
+                    document.getElementById('speakBtn').classList.remove('speaking');
+                    showNotification('Speech stopped');
+                    return;
+                }
+
+                const text = clipboard.readText();
+                
+                if (text && text.trim()) {
+                    // Clean text
+                    const cleanText = text
+                        .replace(/https?:\/\/[^\s]+/g, 'link')
+                        .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g, 'email')
+                        .replace(/[#*_`]/g, '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+
+                    isSpeaking = true;
+                    document.getElementById('speakBtn').classList.add('speaking');
+                    
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
+                    utterance.rate = settings.rate;
+                    utterance.pitch = settings.pitch;
+                    utterance.volume = settings.volume;
+                    if (settings.voice) {
+                        utterance.voice = settings.voice;
+                    }
+                    
+                    utterance.onend = () => {
+                        isSpeaking = false;
+                        document.getElementById('speakBtn').classList.remove('speaking');
+                        showNotification('Speech completed');
+                    };
+                    
+                    speechSynthesis.speak(utterance);
+                    showNotification(`Speaking: ${cleanText.substring(0, 20)}...`);
+                } else {
+                    showNotification('Clipboard is empty');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showNotification('Error accessing clipboard');
+            }
+        });
+
+        document.getElementById('closeBtn').addEventListener('click', () => {
+            window.close();
+        });
+
+        document.getElementById('closeSettings').addEventListener('click', () => {
+            document.getElementById('settingsPanel').classList.remove('show');
+        });
+
+        // Initialize
+        initializeSettings();
+        startClipboardMonitoring();
+        showNotification('Sidebar Ready!');
+    </script>
+</body>
+</html>
